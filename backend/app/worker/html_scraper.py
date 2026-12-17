@@ -1,3 +1,4 @@
+import asyncio
 import re
 from urllib.parse import urljoin, urlparse
 import httpx
@@ -55,6 +56,26 @@ def parse_jobs_from_html(html: str, base_url: str) -> list[RawJob]:
     return jobs
 
 
+def _scrape_with_playwright_sync(portal_url: str, user_agent: str) -> list[RawJob]:
+    """Run Playwright synchronously in a worker thread (avoids Windows SelectorEventLoop subprocess NotImplementedError)."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(user_agent=user_agent)
+            page.goto(portal_url, wait_until="domcontentloaded", timeout=60000)
+            try:
+                page.wait_for_load_state("networkidle", timeout=15000)
+            except Exception:
+                # Analytics/polling scripts often prevent networkidle; allow SPA render time
+                page.wait_for_timeout(3000)
+            html = page.content()
+            return parse_jobs_from_html(html, page.url)
+        finally:
+            browser.close()
+
+
 async def scrape_generic_portal(portal_url: str) -> list[RawJob]:
     """Fetch portal via httpx first, falling back to Playwright for JS-rendered pages."""
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
@@ -68,15 +89,5 @@ async def scrape_generic_portal(portal_url: str) -> list[RawJob]:
     except Exception:
         pass
 
-    # Fallback to headless Chromium via Playwright for SPA / JS-rendered career boards
-    from playwright.async_api import async_playwright
-
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
-        try:
-            page = await browser.new_page(user_agent=headers["User-Agent"])
-            await page.goto(portal_url, wait_until="networkidle", timeout=30000)
-            html = await page.content()
-            return parse_jobs_from_html(html, page.url)
-        finally:
-            await browser.close()
+    # Fallback to headless Chromium via Playwright in a thread for SPA / JS-rendered career boards
+    return await asyncio.to_thread(_scrape_with_playwright_sync, portal_url, headers["User-Agent"])

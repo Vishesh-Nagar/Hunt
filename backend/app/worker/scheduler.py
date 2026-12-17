@@ -125,7 +125,8 @@ async def run_scrape_cycle(db_path: str | None = None) -> dict:
                         )
                 except Exception as exc:
                     errors_count += 1
-                    logger.warning("Scrape failed for %s: %s", comp["portal_url"], exc)
+                    err_msg = f"{type(exc).__name__}: {exc}".strip(": ")
+                    logger.warning("Scrape failed for %s: %s", comp["portal_url"], err_msg)
                     with get_conn(db_path) as conn:
                         conn.execute(
                             """
@@ -133,7 +134,7 @@ async def run_scrape_cycle(db_path: str | None = None) -> dict:
                             SET last_scraped_at = ?, last_status = 'error', last_error = ?
                             WHERE id = ?
                             """,
-                            (now_iso, str(exc)[:300], comp["id"]),
+                            (now_iso, err_msg[:300], comp["id"]),
                         )
 
         finished_at = datetime.now(timezone.utc).isoformat()

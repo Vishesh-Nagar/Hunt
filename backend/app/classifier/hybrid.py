@@ -1,5 +1,7 @@
 import json
 import logging
+import random
+import time
 from typing import Iterable
 
 from google import genai
@@ -27,6 +29,30 @@ def _build_prompt(items: list[dict]) -> str:
     )
 
 
+def _generate_with_backoff(client: genai.Client, prompt: str, max_attempts: int = 4):
+    """Call Gemini with exponential backoff + jitter on transient 429/503 errors."""
+    for attempt in range(max_attempts):
+        try:
+            return client.models.generate_content(
+                model=settings.gemini_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.1,
+                ),
+            )
+        except Exception as exc:
+            msg = str(exc)
+            is_transient = any(
+                code in msg for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "Timeout")
+            )
+            if not is_transient or attempt == max_attempts - 1:
+                raise
+            delay = (2 ** (attempt + 1)) + random.uniform(0.2, 1.0)
+            logger.info("Gemini transient error (%s); retrying in %.1fs", msg[:80], delay)
+            time.sleep(delay)
+
+
 def classify_batch_hybrid(jobs: Iterable[dict]) -> list[RuleResult]:
     """Run fast rules first, then use Gemini only for borderline/ambiguous jobs."""
     job_list = list(jobs)
@@ -49,15 +75,13 @@ def classify_batch_hybrid(jobs: Iterable[dict]) -> list[RuleResult]:
                 }
                 for idx in chunk_idx
             ]
-            response = client.models.generate_content(
-                model=settings.gemini_model,
-                contents=_build_prompt(payload),
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.1,
-                ),
-            )
-            parsed = json.loads(response.text or "[]")
+            try:
+                response = _generate_with_backoff(client, _build_prompt(payload))
+                parsed = json.loads(response.text or "[]")
+            except Exception as chunk_exc:
+                logger.warning("Gemini chunk fallback to rules: %s", chunk_exc)
+                continue
+
             if isinstance(parsed, list):
                 for item in parsed:
                     idx = item.get("index")
