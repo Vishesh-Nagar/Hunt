@@ -32,4 +32,4 @@ services:
       - key: NODE_ENV
         value: production
       - key: INTERNAL_API_URL
-        value: https://hunt-backend.onrender.com # Update if Render assigns a different subdomain
+        value: https://hunt-backend-sctf.onrender.com
