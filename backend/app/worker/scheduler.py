@@ -9,6 +9,7 @@ from app.classifier.hybrid import classify_batch_hybrid
 from app.config import settings
 from app.csv_sync import sync_connections_csv
 from app.db import get_conn
+from app.gist_sync import backup_to_gist
 from app.worker.ats_adapters import ATS_FETCHERS, RawJob
 from app.worker.html_scraper import scrape_generic_portal
 
@@ -147,6 +148,8 @@ async def run_scrape_cycle(db_path: str | None = None) -> dict:
                 """,
                 (finished_at, companies_checked, new_jobs_found, errors_count, run_id),
             )
+
+        await asyncio.to_thread(backup_to_gist, db_path)
 
         return {
             "status": "completed",

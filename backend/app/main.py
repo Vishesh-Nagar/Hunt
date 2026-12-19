@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.csv_sync import sync_connections_csv
 from app.db import init_db
+from app.gist_sync import restore_from_gist_if_empty
 from app.routes.jobs import router as jobs_router
 from app.routes.scrape import router as scrape_router
 from app.worker.scheduler import start_scheduler, stop_scheduler
@@ -14,6 +15,7 @@ from app.worker.scheduler import start_scheduler, stop_scheduler
 async def lifespan(_: FastAPI):
     init_db()
     sync_connections_csv()
+    restore_from_gist_if_empty()
     start_scheduler()
     try:
         yield

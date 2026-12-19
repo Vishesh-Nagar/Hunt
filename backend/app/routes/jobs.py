@@ -1,8 +1,9 @@
 import json
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 
 from app.csv_sync import sync_connections_csv
 from app.db import get_conn
+from app.gist_sync import backup_to_gist
 from app.models import Bucket, ConnectionOut, JobOut, JobsResponse, JobStatusUpdate, UserStatus
 
 router = APIRouter(prefix="/api", tags=["jobs"])
@@ -126,7 +127,7 @@ def list_jobs(
 
 
 @router.patch("/jobs/{job_id}", response_model=JobOut)
-def update_job_status(job_id: int, payload: JobStatusUpdate):
+def update_job_status(job_id: int, payload: JobStatusUpdate, background_tasks: BackgroundTasks):
     """Update tracking status for a job (new, saved, asked_referral, applied, ignored)."""
     with get_conn() as conn:
         cur = conn.execute(
@@ -150,7 +151,7 @@ def update_job_status(job_id: int, payload: JobStatusUpdate):
             (row["company_id"],),
         ).fetchall()
 
-        return JobOut(
+        result = JobOut(
             id=row["id"],
             company_id=row["company_id"],
             company_name=row["company_name"],
@@ -168,6 +169,9 @@ def update_job_status(job_id: int, payload: JobStatusUpdate):
                 for c in conn_rows
             ],
         )
+
+    background_tasks.add_task(backup_to_gist)
+    return result
 
 
 @router.get("/connections", response_model=list[ConnectionOut])

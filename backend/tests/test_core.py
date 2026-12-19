@@ -7,6 +7,7 @@ from app.classifier.rules import classify_with_rules
 from app.config import settings
 from app.csv_sync import detect_ats_type, sync_connections_csv
 from app.db import get_conn, init_db
+from app.gist_sync import export_snapshot, import_snapshot
 from app.main import app
 from app.worker.html_scraper import parse_jobs_from_html
 
@@ -98,3 +99,41 @@ def test_csv_sync_and_jobs_api(tmp_path: Path, monkeypatch):
         patch = client.patch(f"/api/jobs/{data['items'][0]['id']}", json={"user_status": "asked_referral"})
         assert patch.status_code == 200
         assert patch.json()["user_status"] == "asked_referral"
+
+
+def test_gist_snapshot_roundtrip(tmp_path: Path):
+    csv_file = tmp_path / "connections.csv"
+    csv_file.write_text(
+        "connection_name,relation,company,portal_url,notes\n"
+        "Rahul,Friend,Acme,https://boards.greenhouse.io/acme,Private note\n",
+        encoding="utf-8",
+    )
+    db1 = str(tmp_path / "db1.db")
+    db2 = str(tmp_path / "db2.db")
+
+    init_db(db1)
+    sync_connections_csv(str(csv_file), db1)
+    with get_conn(db1) as conn:
+        comp_id = conn.execute("SELECT id FROM companies").fetchone()["id"]
+        conn.execute(
+            """
+            INSERT INTO jobs (company_id, title, job_url, location, role_tags, bucket, classification_reason, first_seen_at, user_status)
+            VALUES (?, 'SDE I', 'https://acme.com/99', 'Remote', '["SDE"]', 'relevant', 'Good fit', '2026-12-18T00:00:00Z', 'applied')
+            """,
+            (comp_id,),
+        )
+
+    snapshot = export_snapshot(db1)
+    assert "connections" not in snapshot
+    assert len(snapshot["jobs"]) == 1
+    assert snapshot["jobs"][0]["user_status"] == "applied"
+
+    init_db(db2)
+    sync_connections_csv(str(csv_file), db2)
+    restored = import_snapshot(snapshot, db2)
+    assert restored == 1
+    with get_conn(db2) as conn:
+        row = conn.execute("SELECT title, user_status FROM jobs").fetchone()
+        assert row["title"] == "SDE I"
+        assert row["user_status"] == "applied"
+
