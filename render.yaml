@@ -1,10 +1,11 @@
 services:
-  - type: pserv
+  - type: web
     name: hunt-backend
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    plan: starter # Private services & disks require paid plan; use 'standard' if Chromium OOMs
+    plan: free
+    healthCheckPath: /health
     envVars:
       - key: ENV
         value: production
@@ -15,24 +16,20 @@ services:
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: CONNECTIONS_CSV_PATH
-        value: /etc/secrets/connections.csv # or /app/data/connections.csv if baked in
+        value: /etc/secrets/connections.csv
       - key: SQLITE_DB_PATH
-        value: /app/db/hunt.db
+        value: /app/db/hunt.db # Ephemeral on free plan (resets on sleep/redeploy)
       - key: SCRAPE_INTERVAL_MINUTES
         value: 360
-    disk:
-      name: hunt-db
-      mountPath: /app/db
-      sizeGB: 1
 
   - type: web
     name: hunt-frontend
     runtime: docker
     dockerfilePath: ./frontend/Dockerfile
     dockerContext: ./frontend
-    plan: starter
+    plan: free
     envVars:
       - key: NODE_ENV
         value: production
       - key: INTERNAL_API_URL
-        value: http://hunt-backend:8000
+        value: https://hunt-backend.onrender.com # Update if Render assigns a different subdomain
