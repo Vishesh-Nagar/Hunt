@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    env: str = "development"
     scrape_interval_minutes: int = 360
     connections_csv_path: str = str(DATA_DIR / "connections.csv")
     sqlite_db_path: str = str(DATA_DIR / "hunt.db")

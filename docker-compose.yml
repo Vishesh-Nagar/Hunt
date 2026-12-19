@@ -1,0 +1,52 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      ENV: production
+      CONNECTIONS_CSV_PATH: /app/data/connections.csv
+      SQLITE_DB_PATH: /app/db/hunt.db
+      CORS_ORIGINS: http://localhost:3000
+    volumes:
+      # Read-only mount so connections.csv cannot be modified from container
+      - ./data/connections.csv:/app/data/connections.csv:ro
+      - hunt_db:/app/db
+    expose:
+      - "8000"
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      INTERNAL_API_URL: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  hunt_db:

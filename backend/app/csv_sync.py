@@ -45,7 +45,10 @@ def sync_connections_csv(
         active_urls: set[str] = set()
         for row in rows:
             portal_url = row["portal_url"].strip()
-            company_name = (row.get("company") or "").strip() or urlparse(portal_url).netloc
+            parsed = urlparse(portal_url)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                continue
+            company_name = (row.get("company") or "").strip() or parsed.netloc
             connection_name = (row.get("connection_name") or "").strip()
             relation = (row.get("relation") or "").strip() or "Connection"
             notes = (row.get("notes") or "").strip()

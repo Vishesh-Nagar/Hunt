@@ -58,7 +58,8 @@ def test_csv_sync_and_jobs_api(tmp_path: Path, monkeypatch):
     csv_file = tmp_path / "connections.csv"
     csv_file.write_text(
         "connection_name,relation,company,portal_url,notes\n"
-        "Rahul,Friend,Acme,https://boards.greenhouse.io/acme,Backend\n",
+        "Rahul,Friend,Acme,https://boards.greenhouse.io/acme,Backend\n"
+        "Evil,Attacker,Local,file:///app/data/connections.csv,SSRF attempt\n",
         encoding="utf-8",
     )
     db_file = tmp_path / "test.db"
